@@ -2384,7 +2384,8 @@
     // Il riquadro compare solo se c'è qualcosa da guardare.
     const ETICHETTE_VERIFICA = {
       nome_diverso: 'Recapito di un\'altra persona?',
-      possibile_doppione: 'Possibile doppione'
+      possibile_doppione: 'Possibile doppione',
+      omonimi: 'Più schede con lo stesso nome'
     };
 
     function descriviScheda(s) {
@@ -2403,7 +2404,11 @@
           ? `<strong>${esc(p.cliente)}</strong> · ${esc(p.data)}` +
             (p.telefono ? '<br>' + esc(p.telefono) : '') + (p.email ? '<br>' + esc(p.email) : '')
           : '<em>prenotazione eliminata</em>';
-        const azioni = v.tipo === 'nome_diverso'
+        const azioni = v.tipo === 'omonimi'
+          ? `<button class="btn-mini btn-primary" onclick="risolviVerifica('${esc(v.id)}', 'scheda_1')"><svg class="ico"><use href="#i-check-mark"></use></svg> È la scheda 1</button>
+             <button class="btn-mini btn-primary" onclick="risolviVerifica('${esc(v.id)}', 'scheda_2')"><svg class="ico"><use href="#i-check-mark"></use></svg> È la scheda 2</button>
+             <button class="btn-mini btn-secondary" onclick="risolviVerifica('${esc(v.id)}', 'ok')"><svg class="ico"><use href="#i-fa-xmark"></use></svg> Nessuna delle due</button>`
+          : v.tipo === 'nome_diverso'
           ? `<button class="btn-mini btn-primary" onclick="risolviVerifica('${esc(v.id)}', 'ok')"><svg class="ico"><use href="#i-check-mark"></use></svg> Va bene così</button>
              <button class="btn-mini btn-secondary" onclick="risolviVerifica('${esc(v.id)}', 'non_e_lui')"><svg class="ico"><use href="#i-person"></use></svg> Non è lui: scheda sua</button>`
           : `<button class="btn-mini btn-primary" onclick="risolviVerifica('${esc(v.id)}', 'stessa_persona')"><svg class="ico"><use href="#i-three-friends"></use></svg> È la stessa persona</button>
@@ -2414,9 +2419,9 @@
             <div class="ver-dettaglio">${esc(v.dettaglio)}</div>
             <div class="ver-schede">
               <div><div class="ver-etichetta">Prenotazione</div>${prenotazione}</div>
-              <div><div class="ver-etichetta">${v.tipo === 'nome_diverso' ? 'Collegata alla scheda' : 'Scheda nuova'}</div>${descriviScheda(v.cliente)}</div>
-              ${v.tipo === 'possibile_doppione'
-                ? `<div><div class="ver-etichetta">Già in rubrica</div>${descriviScheda(v.altroCliente)}</div>` : ''}
+              <div><div class="ver-etichetta">${v.tipo === 'nome_diverso' ? 'Collegata alla scheda' : v.tipo === 'omonimi' ? 'Scheda 1' : 'Scheda nuova'}</div>${descriviScheda(v.cliente)}</div>
+              ${v.tipo === 'possibile_doppione' || v.tipo === 'omonimi'
+                ? `<div><div class="ver-etichetta">${v.tipo === 'omonimi' ? 'Scheda 2' : 'Già in rubrica'}</div>${descriviScheda(v.altroCliente)}</div>` : ''}
             </div>
             <div class="ver-azioni">${azioni}</div>
           </div>`;
