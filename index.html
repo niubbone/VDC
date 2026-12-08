@@ -225,6 +225,17 @@
       transform: translateY(3px);
       box-shadow: 0 0 0 #4a0000, 0 2px 5px rgba(0,0,0,0.4);
     }
+    /* Spese gia' nella chiusura (08/12/2026): si vedono prima di aggiungerne. */
+    .spese-gia {
+      background: #f4e4c1; color: #2c1810; border: 2px solid #6b4423; border-radius: 8px;
+      padding: 10px 14px; margin-bottom: 15px; font-size: 0.95em;
+    }
+    .spese-gia .titolo-gia { font-weight: 700; margin-bottom: 6px; }
+    .spese-gia .riga-gia { display: flex; justify-content: space-between; gap: 10px; padding: 5px 0; border-top: 1px dashed rgba(107,68,35,0.4); }
+    .spese-gia .riga-gia.nuova { font-weight: 700; color: #2c5f2d; }
+    .spese-gia .totale-gia { display: flex; justify-content: space-between; padding-top: 6px; margin-top: 4px; border-top: 2px solid #6b4423; font-weight: 700; }
+    .spese-gia .nota-gia { font-size: 0.85em; color: #6b4423; }
+    .spese-gia.errore { background: #ffcccc; border-color: #8b0000; color: #8b0000; }
     #messaggioSpese {
       margin-top: 15px;
       padding: 12px;
@@ -526,20 +537,22 @@
   <div id="modalSpeseRapide" class="modal">
     <div class="modal-content">
       <h2>💸 Inserisci Spese</h2>
-      <p style="color: #000000; font-size: 0.9em; margin-bottom: 15px; font-weight: 600;">
+      <p style="color: #000000; font-size: 0.9em; margin-bottom: 15px; font-weight: 600;" id="sottotitoloSpese">
         Le spese saranno aggiunte alla chiusura di oggi
       </p>
-      <div id="containerSpese">
-        <!-- Le spese vengono aggiunte dinamicamente -->
+      <div class="spese-gia" id="speseGia">Carico le spese già inserite...</div>
+      <div class="spesa-item" id="nuovaSpesa">
+        <input type="text" id="descSpesa" placeholder="Descrizione spesa (es: Fornitore X)" autocomplete="off">
+        <input type="number" id="importoSpesa" placeholder="Importo (€)" step="0.01" min="0" inputmode="decimal">
       </div>
-      <button class="btn btn-add-spesa" onclick="aggiungiCampoSpesa()">➕ Aggiungi Altra Spesa</button>
+      <button class="btn btn-add-spesa" id="btnAggiungiSpesa" onclick="aggiungiSpesaRapida()">➕ Aggiungi spesa</button>
       <div id="messaggioSpese"></div>
       <div class="modal-buttons" style="margin-top: 20px;">
-        <button class="btn btn-cancel" onclick="chiudiModalSpeseRapide()">💾 Salva e Chiudi</button>
+        <button class="btn btn-cancel" onclick="chiudiModalSpeseRapide()">Chiudi</button>
       </div>
     </div>
   </div>
-  
+
   <script>
     const API_URL = VDC_CONFIG.server.vdc;
 
@@ -687,100 +700,147 @@
     });
     
     // ===== GESTIONE SPESE RAPIDE =====
-    let speseRapide = [];
-    
-    function mostraModalSpeseRapide() {
-      speseRapide = []; // Reset spese
-      document.getElementById('containerSpese').innerHTML = '';
-      document.getElementById('messaggioSpese').style.display = 'none';
-      aggiungiCampoSpesa(); // Aggiungi prima spesa
-      document.getElementById('modalSpeseRapide').classList.add('active');
+    // 08/12/2026: la finestra mostra prima le spese gia' nella chiusura (si
+    // inserivano due volte senza saperlo) e manda ogni spesa UNA volta, col
+    // pulsante. Prima ogni campo compilato rispediva tutte le spese scritte
+    // fin li': la prima finiva doppia appena si aggiungeva la seconda.
+    // La data e' quella della chiusura: dalle 00:00 alle 04:00 e' ancora
+    // la sera prima, come in chiusura.html (getDataChiusura).
+    const MAX_SPESE = 6;
+    let speseChiusura = null;          // null = non lette (errore o in corso)
+    let speseAggiunteOra = 0;
+    let dataSpese = null;
+
+    function dataChiusuraSpese() {
+      const ora = new Date();
+      const d = new Date(ora.getFullYear(), ora.getMonth(), ora.getDate());
+      if (ora.getHours() < 4) d.setDate(d.getDate() - 1);
+      return {
+        value: `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`,
+        display: `${String(d.getDate()).padStart(2,'0')}/${String(d.getMonth()+1).padStart(2,'0')}/${d.getFullYear()}`,
+        ieri: ora.getHours() < 4
+      };
     }
-    
+
+    function eurSpesa(n) { return (Number(n) || 0).toFixed(2).replace('.', ',') + ' €'; }
+    function escSpesa(t) { return String(t == null ? '' : t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]); }
+    function chiaveSpesa(desc, importo) { return String(desc || '').trim().toLowerCase().replace(/\s+/g, ' ') + '|' + (Number(importo) || 0).toFixed(2); }
+
+    function mostraModalSpeseRapide() {
+      dataSpese = dataChiusuraSpese();
+      speseChiusura = null;
+      speseAggiunteOra = 0;
+      document.getElementById('sottotitoloSpese').textContent = 'Le spese vanno nella chiusura del ' + dataSpese.display +
+        (dataSpese.ieri ? ' (prima delle 4 vale ancora la sera prima)' : '');
+      document.getElementById('descSpesa').value = '';
+      document.getElementById('importoSpesa').value = '';
+      document.getElementById('messaggioSpese').style.display = 'none';
+      armaAggiungi(false);
+      document.getElementById('modalSpeseRapide').classList.add('active');
+      caricaSpeseChiusura();
+      setTimeout(() => document.getElementById('descSpesa').focus(), 100);
+    }
+
     function chiudiModalSpeseRapide() {
       document.getElementById('modalSpeseRapide').classList.remove('active');
     }
-    
-    function aggiungiCampoSpesa() {
-      const container = document.getElementById('containerSpese');
-      const index = speseRapide.length;
-      
-      const div = document.createElement('div');
-      div.className = 'spesa-item';
-      div.id = `spesa-${index}`;
-      div.innerHTML = `
-        <input type="text" id="desc-${index}" placeholder="Descrizione spesa (es: Fornitore X)" 
-               onchange="salvaSpesaAutomatica(${index})">
-        <input type="number" id="importo-${index}" placeholder="Importo (€)" step="0.01" min="0"
-               onchange="salvaSpesaAutomatica(${index})">
-        ${index > 0 ? `<button class="btn btn-rimuovi-spesa" onclick="rimuoviSpesa(${index})">🗑️ Rimuovi</button>` : ''}
-      `;
-      container.appendChild(div);
-      
-      speseRapide.push({ descrizione: '', importo: 0 });
-      
-      // Focus sul primo input
-      setTimeout(() => document.getElementById(`desc-${index}`).focus(), 100);
-    }
-    
-    function rimuoviSpesa(index) {
-      const elemento = document.getElementById(`spesa-${index}`);
-      if (elemento) {
-        elemento.remove();
-        speseRapide.splice(index, 1);
-      }
-    }
-    
-    async function salvaSpesaAutomatica(index) {
-      const desc = document.getElementById(`desc-${index}`).value.trim();
-      const importo = parseFloat(document.getElementById(`importo-${index}`).value) || 0;
-      
-      // Aggiorna array locale
-      speseRapide[index] = { descrizione: desc, importo: importo };
-      
-      // Se entrambi i campi sono compilati, salva
-      if (desc && importo > 0) {
-        await inviaSpeseRapide();
-      }
-    }
-    
-    async function inviaSpeseRapide() {
-      // Filtra solo spese valide
-      const speseValide = speseRapide.filter(s => s.descrizione && s.importo > 0);
-      
-      if (speseValide.length === 0) return;
-      
-      const oggi = new Date();
-      const dataStr = `${oggi.getFullYear()}-${String(oggi.getMonth()+1).padStart(2,'0')}-${String(oggi.getDate()).padStart(2,'0')}`;
-      
+
+    async function caricaSpeseChiusura() {
+      const box = document.getElementById('speseGia');
+      box.className = 'spese-gia';
+      box.textContent = 'Carico le spese già inserite...';
+      const data = dataSpese.value;
       try {
-        const result = await callAPI('aggiungiSpeseRapide', {
-          data: dataStr,
-          spese: speseValide
-        });
-        
-        const msg = document.getElementById('messaggioSpese');
-        msg.style.display = 'block';
-        
-        if (result.successo) {
-          msg.className = 'successo';
-          msg.textContent = `✅ ${result.messaggio}`;
-          
-          // Chiudi automaticamente dopo 2 secondi
-          setTimeout(() => {
-            chiudiModalSpeseRapide();
-          }, 2000);
-        } else {
-          msg.className = 'errore';
-          msg.textContent = `⚠️ Errore: ${result.errore}`;
-        }
-      } catch (error) {
-        const msg = document.getElementById('messaggioSpese');
-        msg.style.display = 'block';
-        msg.className = 'errore';
-        msg.textContent = `⚠️ Errore di connessione: ${error.message}`;
+        const d = await callAPI('getDatiGiorno', { data: data, soloLettura: true });
+        if (d.errore) throw new Error(d.errore);
+        if (!dataSpese || dataSpese.value !== data) return;
+        speseChiusura = (d.spese || []).map(x => ({ descrizione: x.descrizione, importo: Number(x.importo) || 0 }));
+        disegnaSpeseChiusura();
+      } catch (e) {
+        if (!dataSpese || dataSpese.value !== data) return;
+        speseChiusura = null;
+        box.className = 'spese-gia errore';
+        box.innerHTML = '⚠️ Non riesco a leggere le spese già inserite (' + escSpesa(e.message) +
+          '). Puoi aggiungere lo stesso, ma attento ai doppioni. <a href="#" onclick="caricaSpeseChiusura(); return false;">Riprova</a>';
       }
     }
+
+    function disegnaSpeseChiusura() {
+      const box = document.getElementById('speseGia');
+      box.className = 'spese-gia';
+      const l = speseChiusura || [];
+      const nuove = l.length - speseAggiunteOra;
+      if (!l.length) {
+        box.innerHTML = '<div class="titolo-gia">Già inserite: nessuna</div><div class="nota-gia">Puoi metterne fino a ' + MAX_SPESE + '.</div>';
+      } else {
+        box.innerHTML = '<div class="titolo-gia">Già inserite in questa chiusura (' + l.length + ' di ' + MAX_SPESE + ')</div>' +
+          l.map((x, i) => `<div class="riga-gia${i >= nuove ? ' nuova' : ''}"><span>${escSpesa(x.descrizione) || '(senza descrizione)'}${i >= nuove ? ' · appena aggiunta' : ''}</span><span>${eurSpesa(x.importo)}</span></div>`).join('') +
+          `<div class="totale-gia"><span>Totale</span><span>${eurSpesa(l.reduce((t, x) => t + x.importo, 0))}</span></div>`;
+      }
+      const piene = l.length >= MAX_SPESE;
+      document.getElementById('nuovaSpesa').style.display = piene ? 'none' : '';
+      document.getElementById('btnAggiungiSpesa').style.display = piene ? 'none' : '';
+      if (piene) mostraMsgSpese('errore', 'Questa chiusura ha già ' + MAX_SPESE + ' spese, il massimo: le altre vanno messe a mano in chiusura.');
+    }
+
+    function mostraMsgSpese(classe, testo) {
+      const msg = document.getElementById('messaggioSpese');
+      msg.style.display = 'block';
+      msg.className = classe;
+      msg.textContent = testo;
+    }
+
+    // Doppione (stessa descrizione e stesso importo): il primo tocco avvisa,
+    // il secondo aggiunge comunque. Niente confirm(), scomodo nella PWA.
+    let doppioneArmato = '';
+    function armaAggiungi(chiave) {
+      doppioneArmato = chiave || '';
+      document.getElementById('btnAggiungiSpesa').textContent = chiave ? '⚠️ Aggiungi comunque' : '➕ Aggiungi spesa';
+    }
+
+    async function aggiungiSpesaRapida() {
+      const btn = document.getElementById('btnAggiungiSpesa');
+      if (btn.disabled) return;
+      const desc = document.getElementById('descSpesa').value.trim();
+      const importo = parseFloat(String(document.getElementById('importoSpesa').value).replace(',', '.')) || 0;
+      if (!desc || !(importo > 0)) { mostraMsgSpese('errore', 'Scrivi descrizione e importo.'); return; }
+      if ((speseChiusura || []).length >= MAX_SPESE) return;
+
+      const chiave = chiaveSpesa(desc, importo);
+      const gia = (speseChiusura || []).some(x => chiaveSpesa(x.descrizione, x.importo) === chiave);
+      if (gia && doppioneArmato !== chiave) {
+        armaAggiungi(chiave);
+        mostraMsgSpese('errore', 'Questa spesa (' + desc + ', ' + eurSpesa(importo) + ') è già nella chiusura. Se è davvero un\'altra, tocca «Aggiungi comunque».');
+        return;
+      }
+
+      btn.disabled = true;
+      btn.textContent = 'Salvo...';
+      document.getElementById('messaggioSpese').style.display = 'none';
+      try {
+        const result = await callAPI('aggiungiSpeseRapide', { data: dataSpese.value, spese: [{ descrizione: desc, importo: importo }] });
+        if (!result.successo) throw new Error(result.errore || 'risposta non valida');
+        if (!result.speseAggiunte) throw new Error('la chiusura ha già ' + MAX_SPESE + ' spese');
+        if (speseChiusura) { speseChiusura.push({ descrizione: desc, importo: importo }); speseAggiunteOra++; disegnaSpeseChiusura(); }
+        else caricaSpeseChiusura();
+        document.getElementById('descSpesa').value = '';
+        document.getElementById('importoSpesa').value = '';
+        mostraMsgSpese('successo', '✅ Aggiunta: ' + desc + ' ' + eurSpesa(importo) + '. Puoi aggiungerne un\'altra o chiudere.');
+      } catch (error) {
+        // Il server puo' aver scritto anche se la risposta non e' arrivata:
+        // si rileggono le spese prima di riprovare, per non fare doppioni.
+        mostraMsgSpese('errore', '⚠️ Non salvata (' + error.message + '). Controlla l\'elenco qui sopra prima di riprovare.');
+        caricaSpeseChiusura();
+      } finally {
+        btn.disabled = false;
+        armaAggiungi(false);
+      }
+    }
+
+    // Cambiando descrizione o importo l'avviso di doppione decade.
+    document.addEventListener('input', e => {
+      if (e.target && (e.target.id === 'descSpesa' || e.target.id === 'importoSpesa') && doppioneArmato) armaAggiungi(false);
+    });
     // ===== FINE GESTIONE SPESE RAPIDE =====
 
     // ═══════════════════════════════════════════════════════════════════

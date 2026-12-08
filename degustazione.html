@@ -1304,7 +1304,7 @@
     $('statoSalva').textContent = 'Salvo...';
     try {
       // Un altro dispositivo ha salvato dopo che questa copia e' stata aperta:
-      // prima di sovrascrivere lo si dice (09/12/2026).
+      // prima di sovrascrivere lo si dice (08/12/2026).
       if (!comeNuova && S.idServer && !forza) {
         const remota = await leggiRemota(S.idServer);
         if (remota && remota.diversa) {
@@ -1404,7 +1404,7 @@
     }
   }
 
-  // ── Allineamento fra dispositivi (09/12/2026) ───────────────────────
+  // ── Allineamento fra dispositivi (08/12/2026) ───────────────────────
   // La pagina riparte dalla bozza del dispositivo: senza questo controllo il
   // telefono mostrava la sua copia anche dopo un salvataggio fatto dal PC.
   // All'avvio e quando l'app torna in primo piano si rilegge dall'archivio la
