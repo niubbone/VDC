@@ -284,6 +284,14 @@
     .riga-calice input { padding: 8px 10px; }
     .riga-calice .nome-vino { color: #1e3c72; font-weight: bold; overflow-wrap: anywhere; }
     .riga-calice .sub { text-align: right; font-weight: bold; color: #1e3c72; white-space: nowrap; }
+    /* Bottiglie vendute all'evento: vino, quante, prezzo IVA incl., costo senza IVA, totale. */
+    .riga-bott { display: grid; grid-template-columns: minmax(0, 1fr) 70px 100px 100px 90px 40px; gap: 8px; align-items: center; padding: 6px 0; border-bottom: 1px solid #eef2fa; font-size: 0.9em; }
+    .riga-bott.testa { font-size: 0.7em; font-weight: bold; color: #555; text-transform: uppercase; letter-spacing: 0.3px; border-bottom: 2px solid #e0e8f8; }
+    .riga-bott input { padding: 8px 10px; }
+    .riga-bott .nome-vino { color: #1e3c72; font-weight: bold; overflow-wrap: anywhere; }
+    .riga-bott .sub { text-align: right; font-weight: bold; color: #1e3c72; white-space: nowrap; }
+    .scelte-bott { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
+    .scelte-bott .scheda { font-size: 0.78em; padding: 6px 11px; }
     .riga-spesa.testa { margin-bottom: 4px; font-size: 0.7em; font-weight: bold; color: #555; text-transform: uppercase; letter-spacing: 0.3px; }
     .riga-spesa { display: grid; grid-template-columns: minmax(0, 1fr) 130px auto; gap: 10px; align-items: center; margin-bottom: 8px; }
     .riga-spesa input { padding: 8px 10px; }
@@ -292,6 +300,9 @@
       .riga-calice .nome-vino { grid-column: 1 / -1; }
       .riga-calice.testa { display: none; }
       .riga-spesa { grid-template-columns: minmax(0, 1fr) 100px auto; }
+      .riga-bott { grid-template-columns: 1fr 1fr 1fr; }
+      .riga-bott .nome-vino { grid-column: 1 / -1; }
+      .riga-bott.testa { display: none; }
     }
 
     .velo {
@@ -335,6 +346,13 @@
       #stampa tr.gruppo th { text-align: left; font-size: 9pt; text-transform: uppercase; color: #1e3c72; padding-top: 10px; }
       #stampa tr.attuale td { background: #e6ecf8; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
       #stampa .nota-pdf { font-size: 8.5pt; color: #666; margin-top: 12px; }
+      #stampa td.n { text-align: right; white-space: nowrap; }
+      #stampa tr.totale td { font-weight: bold; border-top: 1.5px solid #1e3c72; }
+      #stampa .sintesi { display: flex; gap: 8px; margin: 10px 0 4px; }
+      #stampa .sintesi div { flex: 1; border: 1px solid #1e3c72; border-radius: 6px; padding: 6px 8px; }
+      #stampa .sintesi small { display: block; font-size: 8pt; color: #555; text-transform: uppercase; }
+      #stampa .sintesi b { font-size: 13pt; color: #1e3c72; }
+      #stampa .sintesi .neg b { color: #c0392b; }
     }
   </style>
   <script src="config.js"></script>
@@ -471,15 +489,23 @@
   </div>
 
   <div class="section">
-    <div class="section-title">Consuntivo: spese e calici venduti</div>
+    <div class="section-title">Consuntivo: spese, calici e bottiglie vendute</div>
     <div class="nota">
-      Il totale qui sotto parte dai conti sopra (persone × prezzo) e aggiunge le spese e i calici venduti durante l'evento.
+      Il totale qui sotto parte dai conti sopra (persone × prezzo) e aggiunge le spese, i calici e le bottiglie vendute durante l'evento.
       I calici sono <strong>solo ricavo</strong>, perché le bottiglie sono già nel costo vini: se ne hai aperta una in più, alza le bottiglie di quel vino.
       Se il numero di persone è cambiato, correggilo nei conti.
     </div>
 
     <div class="sotto-titolo">Calici venduti</div>
     <div id="caliciVenduti"></div>
+
+    <div class="sotto-titolo">Bottiglie vendute</div>
+    <div class="stato-elenco" style="margin:0 0 8px;">Il prezzo lo scrivi tu, IVA inclusa (10%). Nel guadagno conta il prezzo senza IVA meno il costo della bottiglia (senza IVA, preso da WINE_COST; per un vino a mano lo scrivi tu).</div>
+    <div class="scelte-bott" id="scelteBott"></div>
+    <input type="search" id="cercaBott" placeholder="Cerca un altro vino nell'anagrafica..." autocomplete="off">
+    <div class="risultati" id="risultatiBott" hidden></div>
+    <div id="bottVendute" style="margin-top:10px;"></div>
+    <button class="btn btn-secondario btn-piccolo" id="btnBottMano" style="margin-top:8px;"><svg class="ico"><use href="#i-plus"></use></svg> Vino a mano</button>
 
     <div class="sotto-titolo">Altre spese</div>
     <div class="stato-elenco" style="margin:0 0 8px;">Scrivi il costo che ti resta a carico: senza IVA se è detraibile, tutto il pagato se non lo è.</div>
@@ -489,7 +515,8 @@
     <div class="conti" id="contiConsuntivo"></div>
 
     <div class="azioni">
-      <button class="btn btn-primario" id="btnPdf">Scarica PDF</button>
+      <button class="btn btn-primario" id="btnReport">Report evento</button>
+      <button class="btn btn-secondario" id="btnPdf">Scarica PDF</button>
       <button class="btn btn-pericolo" id="btnNuova">Nuova degustazione</button>
     </div>
   </div>
@@ -537,6 +564,9 @@
   // momento dalle prenotazioni (backend VDC) e restano solo sullo schermo.
   // Consuntivo: calici venduti per vino (venduti, prezzoCalice) e spese extra (spese):
   // secondo totale = conti di sopra + calici senza IVA - spese.
+  // Bottiglie vendute (08/12/2026, `bottiglie`: nome, qta, prezzo IVA incl., costo senza IVA
+  // fissato quando si aggiunge): ricavo prezzo / 1,10 (IVA 10% come i calici, scelta del
+  // titolare) meno il costo. Report evento = PDF a parte con tutto, senza nomi di persone.
 
   // API_URL e' il server di chiediAlServer (comune.js): prenotazioni ed eventi
   const API_URL = VDC_CONFIG.server.vdc;
@@ -586,7 +616,7 @@
   function statoVuoto() {
     return { nome: '', data: '', caliciBott: CALICI_DEFAULT, bottVino: BOTT_DEFAULT, omaggioVino: 0, vini: [],
              persone: 0, prezzo: 0, ricX: 0, ricEur: 0, guida: 'prezzo',
-             eventoId: '', eventoNome: '', spese: [],
+             eventoId: '', eventoNome: '', spese: [], bottiglie: [],
              idServer: null, salvataIl: '', firmaSalvata: '' };
   }
 
@@ -666,15 +696,22 @@
     const caliciLordo = inConto(s.vini).reduce((t, v) => t + (v.venduti || 0) * (v.prezzoCalice || 0), 0);
     const caliciNetto = caliciLordo / IVA_VENDITA;
     const spese = (s.spese || []).reduce((t, x) => t + (x.importo || 0), 0);
-    const ricavi = r.netto + caliciNetto;
-    const costi = r.costo + spese;
+    const bott = s.bottiglie || [];
+    const bottLordo = bott.reduce((t, b) => t + (b.qta || 0) * (b.prezzo || 0), 0);
+    const bottNetto = bottLordo / IVA_VENDITA;
+    const bottCosto = bott.reduce((t, b) => t + (b.qta || 0) * (b.costo || 0), 0);
+    const bottN = bott.reduce((t, b) => t + (b.qta || 0), 0);
+    const ricavi = r.netto + caliciNetto + bottNetto;
+    const costi = r.costo + spese + bottCosto;
     const guadagno = ricavi - costi;
     return {
-      caliciLordo, caliciNetto, spese, ricavi, costi, guadagno,
+      caliciLordo, caliciNetto, spese, bottLordo, bottNetto, bottCosto, bottN,
+      lordoTot: r.lordo + caliciLordo + bottLordo,
+      ricavi, costi, guadagno,
       previsto: r.ricEur,
       ricX: costi > 0 && ricavi > 0 ? ricavi / costi : null,
       margine: ricavi > 0 ? guadagno / ricavi : null,
-      aggiunte: caliciLordo > 0 || spese > 0
+      aggiunte: caliciLordo > 0 || spese > 0 || bottN > 0
     };
   }
 
@@ -973,7 +1010,7 @@
   }
 
   function aggiorna(ridisegnaVini) {
-    if (ridisegnaVini) { disegnaVini(); disegnaCalici(); disegnaSpese(); } else aggiornaSottoVini();
+    if (ridisegnaVini) { disegnaVini(); disegnaCalici(); disegnaSpese(); disegnaScelteBott(); disegnaBott(); } else aggiornaSottoVini();
     disegnaRiepilogo();
     disegnaConti();
     disegnaConsuntivo();
@@ -1027,11 +1064,15 @@
       ['Aggiunte', [
         ['Calici venduti (IVA incl.)', euro(c.caliciLordo)],
         ['Calici venduti (senza IVA)', euro(c.caliciNetto)],
+        ['Bottiglie vendute' + (c.bottN ? ' (' + c.bottN + ')' : '') + ' (IVA incl.)', euro(c.bottLordo)],
+        ['Bottiglie vendute (senza IVA)', euro(c.bottNetto)],
+        ['Costo bottiglie vendute', euro(c.bottCosto)],
         ['Altre spese', euro(c.spese)]
       ]],
-      ['Totale con spese e calici', [
+      ['Totale con spese, calici e bottiglie', [
+        ['Incasso totale (IVA incl.)', euro(c.lordoTot)],
         ['Ricavi (senza IVA)', euro(c.ricavi)],
-        ['Costi con le spese', euro(c.costi)],
+        ['Costi totali (senza IVA)', euro(c.costi)],
         ['Ricarico', per(c.ricX), 'forte' + (neg ? ' neg' : '')],
         ['Guadagno finale (senza IVA)', euro(c.ricavi > 0 ? c.guadagno : null), 'forte' + (neg ? ' neg' : '')],
         ['Margine sui ricavi', c.margine == null ? '—' : Math.round(c.margine * 100) + '%', neg ? 'neg' : ''],
@@ -1040,6 +1081,59 @@
     ];
     $('contiConsuntivo').innerHTML = gruppi.map(g => `<div class="gruppo-conti"><div class="gruppo-t">${g[0]}</div><div class="gruppo-v">` +
       g[1].map(v => `<div class="conto ${v[2] || ''}"><div class="l">${v[0]}</div><div class="v">${v[1]}</div></div>`).join('') + '</div></div>').join('');
+  }
+
+  // ── Consuntivo: bottiglie vendute ───────────────────────────────────
+  // Il costo si fissa quando si aggiunge (come il prezzo del calice): un cambio
+  // in WINE_COST non tocca un evento passato. Il prezzo lo scrive il titolare.
+  function disegnaScelteBott() {
+    const vini = inConto(S.vini);
+    $('scelteBott').innerHTML = vini.length
+      ? vini.map(v => `<button class="scheda" data-vino="${v.id}">+ ${esc(v.nome)}</button>`).join('')
+      : '';
+  }
+
+  function aggiungiBott(b) {
+    S.bottiglie = S.bottiglie || [];
+    const c = b.chiave ? S.bottiglie.find(x => x.chiave === b.chiave) : null;
+    if (c) c.qta = (c.qta || 0) + 1;
+    else S.bottiglie.push(Object.assign({ id: 'b' + Date.now(), qta: 1, prezzo: 0, costo: 0 }, b));
+    disegnaBott();
+    aggiorna();
+    const riga = document.querySelector(`.riga-bott[data-id="${(c || S.bottiglie[S.bottiglie.length - 1]).id}"]`);
+    if (riga) {
+      const campo = riga.querySelector(b.mano ? '[data-campo="nome"]' : '[data-campo="prezzo"]');
+      if (campo && !(c && c.prezzo)) campo.focus();
+    }
+  }
+
+  function cercaBott() {
+    const q = $('cercaBott').value.trim().toLowerCase();
+    const box = $('risultatiBott');
+    if (!q) { box.hidden = true; return; }
+    const trovati = anagrafica.filter(v => (v.nome + ' ' + v.fornitore).toLowerCase().includes(q)).slice(0, 40);
+    box.hidden = false;
+    box.innerHTML = trovati.length ? trovati.map(v => `
+      <div class="risultato" data-codice="${esc(v.codice)}">
+        <span><span class="pallino tipo-${v.cat || ''}"></span>${esc(v.nome)} <small>${v.fornitore ? esc(v.fornitore) : ''}</small></span>
+        <span class="prezzo">costo ${euro(costoNetto(v))}</span>
+      </div>`).join('') : '<div class="vuoto">' + (anagrafica.length ? 'Nessun vino trovato' : 'Elenco vini non ancora caricato') + '</div>';
+  }
+
+  function disegnaBott() {
+    const box = $('bottVendute');
+    const bott = S.bottiglie || [];
+    if (!bott.length) { box.innerHTML = '<div class="stato-elenco">Nessuna bottiglia venduta: tocca un vino qui sopra o cercalo.</div>'; return; }
+    box.innerHTML = `<div class="riga-bott testa"><span>Vino</span><span>Bott.</span><span>Prezzo € (IVA incl.)</span><span>Costo € (senza IVA)</span><span style="text-align:right">Totale</span><span></span></div>` +
+      bott.map(b => `<div class="riga-bott" data-id="${b.id}">
+        ${b.mano ? `<input type="text" data-campo="nome" aria-label="Vino" class="c-nome nome-vino" value="${esc(b.nome || '')}" placeholder="Nome del vino">`
+                 : `<span class="nome-vino">${esc(b.nome)}</span>`}
+        <input type="text" inputmode="numeric" data-campo="qta" aria-label="Bottiglie vendute" class="c-qta" value="${b.qta || ''}">
+        <input type="text" inputmode="decimal" data-campo="prezzo" aria-label="Prezzo a bottiglia" class="c-incasso" value="${b.prezzo ? dec(b.prezzo) : ''}">
+        <input type="text" inputmode="decimal" data-campo="costo" aria-label="Costo a bottiglia" class="c-costo" value="${b.costo ? dec(b.costo) : ''}">
+        <span class="sub" data-sub>${euro((b.qta || 0) * (b.prezzo || 0))}</span>
+        <button class="btn-mini" data-azione="togliBott" title="Togli"><svg class="ico ico-sola"><use href="#i-trash-can"></use></svg></button>
+      </div>`).join('');
   }
 
   // ── Evento collegato e partecipanti ─────────────────────────────────
@@ -1322,12 +1416,14 @@
         <tr><td>Margine sull'incasso</td><td>${r.margine == null ? '—' : Math.round(r.margine * 100) + '%'}</td></tr>
         <tr><td>Pareggio da</td><td>${r.pareggio == null ? '—' : r.pareggio + ' persone'}</td></tr>
       </tbody></table>
-      ${c.aggiunte ? `<h2>Consuntivo con spese e calici</h2>
+      ${c.aggiunte ? `<h2>Consuntivo con spese, calici e bottiglie</h2>
       <table><tbody>
         ${vini.filter(v => v.venduti > 0).map(v => `<tr><td>Calici: ${esc(v.nome)} (${v.venduti} a ${euro(v.prezzoCalice || 0)}, IVA incl.)</td><td>${euro(v.venduti * (v.prezzoCalice || 0))}</td></tr>`).join('')}
+        ${(S.bottiglie || []).filter(b => b.qta > 0).map(b => `<tr><td>Bottiglie: ${esc(b.nome || 'vino senza nome')} (${b.qta} a ${euro(b.prezzo || 0)}, IVA incl.; costo ${euro(b.qta * (b.costo || 0))})</td><td>${euro(b.qta * (b.prezzo || 0))}</td></tr>`).join('')}
         ${(S.spese || []).filter(x => x.importo > 0).map(x => `<tr><td>Spesa: ${esc(x.desc || 'senza descrizione')}</td><td>${euro(x.importo)}</td></tr>`).join('')}
+        <tr><td>Incasso totale (IVA incl.)</td><td>${euro(c.lordoTot)}</td></tr>
         <tr><td>Ricavi (senza IVA)</td><td>${euro(c.ricavi)}</td></tr>
-        <tr><td>Costi con le spese</td><td>${euro(c.costi)}</td></tr>
+        <tr><td>Costi totali (senza IVA)</td><td>${euro(c.costi)}</td></tr>
         <tr class="attuale"><td>Ricarico</td><td>${per(c.ricX)}</td></tr>
         <tr class="attuale"><td>Guadagno finale (senza IVA)</td><td>${euro(c.guadagno)}</td></tr>
         <tr><td>Margine sui ricavi</td><td>${c.margine == null ? '—' : Math.round(c.margine * 100) + '%'}</td></tr>
@@ -1340,6 +1436,131 @@
     preparaStampa();
     const titolo = document.title;
     document.title = 'Degustazione' + (S.nome ? ' - ' + S.nome : '') + (S.data ? ' ' + S.data : '');
+    window.print();
+    setTimeout(() => { document.title = titolo; }, 1000);
+  }
+
+  // ── Report evento ───────────────────────────────────────────────────
+  // Un PDF a se' con tutti i numeri della serata. Dei partecipanti solo i
+  // conteggi, letti al momento dalle prenotazioni: niente nomi.
+  async function contaPartecipanti() {
+    const id = S.eventoId, quando = dataEvento();
+    if (!id || !quando) return null;
+    const [anno, mese] = quando.split('-').map(Number);
+    try {
+      const d = await chiediAlServer('getPrenotazioni', { anno, mese });
+      if (d.errore) throw new Error(d.errore);
+      const righe = (d.prenotazioni || []).filter(p => String(p.evento_id) === String(id) && p.stato !== 'annullato');
+      const persone = l => l.reduce((t, p) => t + (Number(p.persone) || 0), 0);
+      const venute = righe.filter(prenArrivata), altre = righe.filter(p => !prenArrivata(p));
+      const online = righe.filter(p => p.statoPagamento === 'pagato_online');
+      return {
+        fatto: eventoFatto(),
+        prenotazioni: righe.length, prenotate: persone(righe),
+        arrivate: persone(venute), nonArrivate: persone(altre),
+        noShow: persone(righe.filter(p => p.stato === 'no_show')),
+        online: persone(online)
+      };
+    } catch (e) {
+      return { errore: erroreRete(e) };
+    }
+  }
+
+  function preparaReport(part) {
+    const r = calcola(S);
+    const c = consuntivo(S);
+    const vini = inConto(S.vini);
+    const ev = eventoCollegato();
+    const nomeEv = ev ? ev.nome : S.eventoNome;
+    const data = dataEvento();
+    const neg = c.guadagno < 0;
+    const riga = (voce, q, prezzo, tot, cls) => `<tr class="${cls || ''}"><td>${voce}</td><td class="n">${q}</td><td class="n">${prezzo}</td><td class="n">${tot}</td></tr>`;
+    const persone = n => n + (n === 1 ? ' persona' : ' persone');
+
+    let partecipanti = '';
+    if (part && !part.errore) {
+      partecipanti = `<table><tbody>
+        <tr><td>Prenotate</td><td class="n">${persone(part.prenotate)} (${part.prenotazioni} ${part.prenotazioni === 1 ? 'prenotazione' : 'prenotazioni'})</td></tr>
+        ${part.online ? `<tr><td>Di cui pagate online</td><td class="n">${persone(part.online)}</td></tr>` : ''}
+        ${part.fatto ? `<tr><td>Arrivate (scontrino o pagato in cassa)</td><td class="n">${persone(part.arrivate)}</td></tr>
+        <tr><td>Non risultano arrivate</td><td class="n">${persone(part.nonArrivate)}${part.noShow ? ' · di cui no-show ' + part.noShow : ''}</td></tr>` : ''}
+        <tr class="totale"><td>Persone nei conti</td><td class="n">${persone(S.persone)}</td></tr>
+      </tbody></table>`;
+    } else {
+      partecipanti = `<table><tbody><tr class="totale"><td>Persone nei conti</td><td class="n">${persone(S.persone)}</td></tr></tbody></table>` +
+        (part && part.errore ? `<div class="nota-pdf">Prenotazioni non lette (${esc(part.errore)}).</div>` : '');
+    }
+
+    const calici = vini.filter(v => v.venduti > 0);
+    const bott = (S.bottiglie || []).filter(b => b.qta > 0);
+    const spese = (S.spese || []).filter(x => x.importo > 0);
+
+    $('stampa').innerHTML = `
+      <h1>Report · ${esc(S.nome || nomeEv || 'Degustazione')}</h1>
+      <div class="sotto">${VDC_CONFIG.locale.nome}${data ? ' · ' + dataIt(data) : ''}${nomeEv && nomeEv !== S.nome ? ' · evento «' + esc(nomeEv) + '»' : ''}</div>
+      <div class="sintesi">
+        <div><small>Persone</small><b>${S.persone}</b></div>
+        <div><small>Incasso (IVA incl.)</small><b>${euro(c.lordoTot)}</b></div>
+        <div><small>Costi (senza IVA)</small><b>${euro(c.costi)}</b></div>
+        <div class="${neg ? 'neg' : ''}"><small>Guadagno (senza IVA)</small><b>${euro(c.guadagno)}</b></div>
+      </div>
+
+      <h2>Partecipanti</h2>
+      ${partecipanti}
+
+      <h2>Vini serviti</h2>
+      <div class="sotto">${testoTipi(vini)}</div>
+      <table><thead><tr><th>Vino</th><th>Bottiglie</th><th>Omaggio</th><th>Costo bott. (senza IVA)</th><th>Totale</th></tr></thead>
+      <tbody>${vini.map((v, i) => `<tr><td>${i + 1}. ${esc(v.nome)}${v.cat ? ' <small>(' + nomeTipo(v.cat) + ')</small>' : ''}</td>
+        <td class="n">${v.bott}</td><td class="n">${omaggi(v) || '—'}</td><td class="n">${euro(costoNetto(v))}</td><td class="n">${euro(pagate(v) * costoNetto(v))}</td></tr>`).join('')}
+        <tr class="totale"><td>Totale vini della degustazione</td><td class="n">${vini.reduce((t, v) => t + v.bott, 0)}</td><td class="n">${r.nOmaggio || '—'}</td><td></td><td class="n">${euro(r.costo)}</td></tr>
+      </tbody></table>
+
+      <h2>Entrate</h2>
+      <table><thead><tr><th>Voce</th><th>Quantità</th><th>Prezzo (IVA incl.)</th><th>Totale (IVA incl.)</th></tr></thead><tbody>
+        ${riga('Quote della degustazione', S.persone, euro(r.prezzo), euro(r.lordo))}
+        ${calici.map(v => riga('Calici: ' + esc(v.nome), v.venduti, euro(v.prezzoCalice || 0), euro(v.venduti * (v.prezzoCalice || 0)))).join('')}
+        ${bott.map(b => riga('Bottiglie: ' + esc(b.nome || 'vino senza nome'), b.qta, euro(b.prezzo || 0), euro(b.qta * (b.prezzo || 0)))).join('')}
+        ${riga('Incasso totale (IVA incl.)', '', '', euro(c.lordoTot), 'totale')}
+        ${riga('Incasso totale (senza IVA, / 1,10)', '', '', euro(c.ricavi))}
+      </tbody></table>
+
+      <h2>Uscite (senza IVA)</h2>
+      <table><thead><tr><th>Voce</th><th>Quantità</th><th>Costo unitario</th><th>Totale</th></tr></thead><tbody>
+        ${riga('Vini della degustazione', vini.reduce((t, v) => t + pagate(v), 0) + ' bott.', '', euro(r.costo))}
+        ${bott.map(b => riga('Bottiglie vendute: ' + esc(b.nome || 'vino senza nome'), b.qta, euro(b.costo || 0), euro(b.qta * (b.costo || 0)))).join('')}
+        ${spese.map(x => riga('Spesa: ' + esc(x.desc || 'senza descrizione'), '', '', euro(x.importo))).join('')}
+        ${riga('Totale uscite (senza IVA)', '', '', euro(c.costi), 'totale')}
+      </tbody></table>
+      ${r.nOmaggio ? `<div class="nota-pdf">Omaggio sponsor: ${r.nOmaggio} ${r.nOmaggio === 1 ? 'bottiglia' : 'bottiglie'} per ${euro(r.valOmaggio)}, non nei costi.</div>` : ''}
+
+      <h2>Risultato</h2>
+      <table><tbody>
+        <tr><td>Ricavi (senza IVA)</td><td class="n">${euro(c.ricavi)}</td></tr>
+        <tr><td>Costi (senza IVA)</td><td class="n">${euro(c.costi)}</td></tr>
+        <tr class="attuale"><td><b>Guadagno finale (senza IVA)</b></td><td class="n"><b>${euro(c.guadagno)}</b></td></tr>
+        <tr><td>Margine sui ricavi</td><td class="n">${c.margine == null ? '—' : Math.round(c.margine * 100) + '%'}</td></tr>
+        <tr><td>Ricarico</td><td class="n">${per(c.ricX)}</td></tr>
+        <tr><td>Di cui dalla sola degustazione (quote − vini)</td><td class="n">${euro(c.previsto)}</td></tr>
+        <tr><td>Uscita di cassa per i vini della degustazione (IVA incl.)</td><td class="n">${euro(r.esborso)}</td></tr>
+      </tbody></table>
+      <div class="nota-pdf">Ricavi e costi senza IVA: quote, calici e bottiglie / 1,10; vini dei distributori = imponibile, import = imponibile + spese logistiche; spese al costo che resta a carico. Report del ${dataIt(isoOggi())}.</div>`;
+  }
+
+  async function scaricaReport() {
+    const btn = $('btnReport');
+    if (btn.disabled) return;
+    btn.disabled = true;
+    const testo = btn.textContent;
+    btn.textContent = S.eventoId ? 'Leggo le prenotazioni...' : 'Preparo...';
+    try {
+      preparaReport(await contaPartecipanti());
+    } finally {
+      btn.disabled = false;
+      btn.textContent = testo;
+    }
+    const titolo = document.title;
+    document.title = 'Report' + (S.nome ? ' - ' + S.nome : '') + (dataEvento() ? ' ' + dataEvento() : '');
     window.print();
     setTimeout(() => { document.title = titolo; }, 1000);
   }
@@ -1532,6 +1753,44 @@
       aggiorna(true);
     });
 
+    $('scelteBott').onclick = e => {
+      const b = e.target.closest('[data-vino]');
+      if (!b) return;
+      const v = S.vini.find(x => x.id === b.dataset.vino);
+      if (!v) return;
+      aggiungiBott({ chiave: v.codice != null ? 'c' + v.codice : 'v' + v.id, codice: v.codice, nome: v.nome, costo: costoNetto(v) });
+    };
+    $('cercaBott').oninput = cercaBott;
+    $('risultatiBott').onclick = e => {
+      const r = e.target.closest('.risultato');
+      if (!r) return;
+      const a = anagrafica.find(x => String(x.codice) === String(r.dataset.codice));
+      if (!a) return;
+      $('cercaBott').value = '';
+      cercaBott();
+      aggiungiBott({ chiave: 'c' + a.codice, codice: a.codice, nome: a.nome, costo: costoNetto(a) });
+    };
+    $('btnBottMano').onclick = () => aggiungiBott({ chiave: '', codice: null, nome: '', mano: true });
+    $('bottVendute').addEventListener('input', e => {
+      const riga = e.target.closest('.riga-bott');
+      const campo = e.target.dataset.campo;
+      if (!riga || !campo) return;
+      const b = (S.bottiglie || []).find(x => x.id === riga.dataset.id);
+      if (!b) return;
+      if (campo === 'nome') { b.nome = e.target.value; salvaBozza(); mostraStatoSalva(); return; }
+      b[campo] = campo === 'qta' ? Math.max(0, Math.floor(num(e.target.value))) : Math.max(0, num(e.target.value));
+      riga.querySelector('[data-sub]').textContent = euro((b.qta || 0) * (b.prezzo || 0));
+      aggiorna();
+    });
+    $('bottVendute').addEventListener('click', e => {
+      const b = e.target.closest('[data-azione="togliBott"]');
+      if (!b) return;
+      const id = b.closest('.riga-bott').dataset.id;
+      S.bottiglie = (S.bottiglie || []).filter(x => x.id !== id);
+      disegnaBott();
+      aggiorna();
+    });
+
     $('persone').oninput = () => { S.persone = Math.max(0, Math.floor(num($('persone').value))); aggiorna(); };
     $('prezzo').oninput = () => { S.guida = 'prezzo'; S.prezzo = num($('prezzo').value); aggiorna(); };
     $('ricX').oninput = () => { S.guida = 'x'; S.ricX = num($('ricX').value); aggiorna(); };
@@ -1557,7 +1816,7 @@
       if (!v) return;
       if (campo === 'nome' || campo === 'fornitore' || campo === 'note') {
         v[campo] = e.target.value;
-        if (campo === 'nome') { riga.querySelector('[data-nome]').textContent = v.nome; disegnaCalici(); }
+        if (campo === 'nome') { riga.querySelector('[data-nome]').textContent = v.nome; disegnaCalici(); disegnaScelteBott(); }
         salvaBozza(); mostraStatoSalva();
         return;
       }
@@ -1605,6 +1864,7 @@
       aggiorna(true);
     };
     $('btnPdf').onclick = scaricaPdf;
+    $('btnReport').onclick = scaricaReport;
 
     // Azzerare chiede un secondo tocco: niente confirm(), che nelle PWA è scomodo.
     let armato = null;
