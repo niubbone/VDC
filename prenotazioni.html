@@ -2147,7 +2147,39 @@
     document.addEventListener('DOMContentLoaded', () => {
       generaCalendario();
       caricaPrenotazioni();
+      const persone = document.getElementById('inputPersone');
+      persone.addEventListener('focus', () => { persone.dataset.prima = persone.value; });
+      persone.addEventListener('input', ricalcolaDovutoDaPersone);
     });
+
+    /**
+     * Prenotazione di un evento con prezzo per quota: il dovuto segue le persone
+     * (09/12/2026). Prima restava quello proposto per 2 persone: una persona
+     * aggiunta durante l'evento risultava «da pagare 50 €» e il tocco «Pagato in
+     * cassa» in accoglienza registrava 50. Un dovuto scritto a mano (diverso da
+     * persone × quota) non si tocca.
+     */
+    function quotaEventoDelModal() {
+      let ev = eventoCorrente;
+      if (!ev && modalitaModifica && idPrenotazioneModifica) {
+        const pren = prenotazioni.find(p => p.id === idPrenotazioneModifica);
+        if (pren && pren.evento_id) ev = eventi.find(e => e.id === pren.evento_id);
+      }
+      return ev ? (Number(ev.prezzoQuota) || 0) : 0;
+    }
+
+    function ricalcolaDovutoDaPersone() {
+      const campo = document.getElementById('inputPersone');
+      const dovuto = document.getElementById('inputImportoDovuto');
+      const quota = quotaEventoDelModal();
+      const prima = parseInt(campo.dataset.prima) || 0;
+      const ora = parseInt(campo.value) || 0;
+      campo.dataset.prima = campo.value;
+      if (!quota || !ora || document.getElementById('sezionePagamento').style.display === 'none') return;
+      const attuale = Number(dovuto.value) || 0;
+      if (attuale && Math.abs(attuale - prima * quota) > 0.005) return;
+      dovuto.value = (ora * quota).toFixed(2);
+    }
 
     async function callAPI(action, data = {}) {
       // Controlla cache per letture
@@ -2631,7 +2663,7 @@
       document.getElementById('inputCognome').value = '';
       document.getElementById('inputTelefono').value = '';
       document.getElementById('inputEmail').value = '';
-      document.getElementById('inputPersone').value = '2';
+      document.getElementById('inputPersone').value = '2'; document.getElementById('inputPersone').dataset.prima = document.getElementById('inputPersone').value;
       document.getElementById('inputNote').value = '';
       document.getElementById('inputStato').value = 'confermato';
       resetCampiPagamento();
@@ -2673,7 +2705,7 @@
       document.getElementById('inputCognome').value = nc.cognome;
       document.getElementById('inputTelefono').value = pren.telefono || '';
       document.getElementById('inputEmail').value = pren.email || '';
-      document.getElementById('inputPersone').value = pren.persone || 2;
+      document.getElementById('inputPersone').value = pren.persone || 2; document.getElementById('inputPersone').dataset.prima = document.getElementById('inputPersone').value;
       document.getElementById('inputNote').value = pren.note || '';
       document.getElementById('inputStato').value = pren.stato;
       popolaCampiPagamento(pren);
@@ -3588,7 +3620,7 @@
       document.getElementById('inputCognome').value = '';
       document.getElementById('inputTelefono').value = '';
       document.getElementById('inputEmail').value = '';
-      document.getElementById('inputPersone').value = '2';
+      document.getElementById('inputPersone').value = '2'; document.getElementById('inputPersone').dataset.prima = document.getElementById('inputPersone').value;
       document.getElementById('inputNote').value = '';
       document.getElementById('inputStato').value = 'confermato';
       resetCampiPagamento();
@@ -3630,7 +3662,7 @@
       document.getElementById('inputCognome').value = nc.cognome;
       document.getElementById('inputTelefono').value = pren.telefono || '';
       document.getElementById('inputEmail').value = pren.email || '';
-      document.getElementById('inputPersone').value = pren.persone || '2';
+      document.getElementById('inputPersone').value = pren.persone || '2'; document.getElementById('inputPersone').dataset.prima = document.getElementById('inputPersone').value;
       document.getElementById('inputNote').value = pren.note || '';
       document.getElementById('inputStato').value = pren.stato;
       popolaCampiPagamento(pren);

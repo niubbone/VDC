@@ -425,6 +425,13 @@
       <button class="btn btn-secondario" id="btnSalvaCopia" hidden>Salva come nuova</button>
       <span class="stato-salva" id="statoSalva"></span>
     </div>
+    <div class="avviso" id="avvisoAltroDisp" hidden>
+      <span id="avvisoAltroTesto"></span>
+      <span style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button class="btn btn-secondario btn-piccolo" id="btnCaricaArchivio">Carica quella dell'archivio</button>
+        <button class="btn btn-secondario btn-piccolo" id="btnSalvaComunque" hidden>Salva comunque la mia</button>
+      </span>
+    </div>
   </div>
 
   <div class="section">
@@ -1290,15 +1297,26 @@
     else el.textContent = sp ? 'Modifiche non salvate' : 'Salvata il ' + quandoIt(S.salvataIl);
   }
 
-  async function salva(comeNuova) {
+  async function salva(comeNuova, forza) {
     if (!S.vini.length && !S.nome.trim()) { $('statoSalva').textContent = 'Niente da salvare: aggiungi un nome o un vino.'; return; }
     const b1 = $('btnSalva'), b2 = $('btnSalvaCopia');
     b1.disabled = b2.disabled = true;
     $('statoSalva').textContent = 'Salvo...';
     try {
+      // Un altro dispositivo ha salvato dopo che questa copia e' stata aperta:
+      // prima di sovrascrivere lo si dice (09/12/2026).
+      if (!comeNuova && S.idServer && !forza) {
+        const remota = await leggiRemota(S.idServer);
+        if (remota && remota.diversa) {
+          mostraAvvisoAltroDisp(remota, true);
+          $('statoSalva').textContent = 'Non salvata: leggi l\'avviso qui sotto.';
+          return;
+        }
+      }
       const d = await chiamaArchivio('salvaDegustazione',
         { id: comeNuova ? '' : (S.idServer || ''), degustazione: contenuto(S) });
       S.idServer = d.id; S.salvataIl = d.aggiornato; S.firmaSalvata = firma(S);
+      $('avvisoAltroDisp').hidden = true;
       salvaBozza();
       mostraStatoSalva();
       caricaElenco();
@@ -1383,6 +1401,69 @@
     } catch (e) {
       $('statoArchivio').textContent = 'Non riesco a eliminarla (' + erroreRete(e) + ').';
       btn.disabled = false;
+    }
+  }
+
+  // ── Allineamento fra dispositivi (09/12/2026) ───────────────────────
+  // La pagina riparte dalla bozza del dispositivo: senza questo controllo il
+  // telefono mostrava la sua copia anche dopo un salvataggio fatto dal PC.
+  // All'avvio e quando l'app torna in primo piano si rilegge dall'archivio la
+  // degustazione aperta: senza modifiche in sospeso si aggiorna da sola,
+  // altrimenti si avvisa e si sceglie.
+  async function leggiRemota(id) {
+    const d = await chiamaArchivio('getDegustazione', { id });
+    const g = d.degustazione;
+    const stato = Object.assign(statoVuoto(), g.dati || {});
+    return {
+      g, stato,
+      // Data di salvataggio diversa E contenuto diverso: la sola data e' al
+      // minuto, il solo contenuto puo' differire per la codifica del server.
+      diversa: g.aggiornato !== S.salvataIl && firma(stato) !== S.firmaSalvata
+    };
+  }
+
+  function caricaRemota(remota) {
+    const g = remota.g;
+    S = remota.stato;
+    S.idServer = g.id; S.salvataIl = g.aggiornato; S.firmaSalvata = firma(S);
+    $('avvisoAltroDisp').hidden = true;
+    riempiCampi();
+    aggiorna(true);
+    completaTipi();
+    applicaAcquisiti();
+    disegnaElenco();
+  }
+
+  function mostraAvvisoAltroDisp(remota, alSalvataggio) {
+    altraVersione = remota;
+    $('avvisoAltroTesto').textContent = 'Questa degustazione è stata salvata da un altro dispositivo il ' +
+      quandoIt(remota.g.aggiornato) + '. ' + (alSalvataggio
+        ? 'Salvando la tua cancelli quelle modifiche.'
+        : 'Qui hai modifiche non salvate: scegli quale tenere.');
+    $('btnSalvaComunque').hidden = false;
+    $('avvisoAltroDisp').hidden = false;
+  }
+
+  let altraVersione = null, allineando = false, daRifare = false;
+  async function allineaConArchivio() {
+    if (!S.idServer || trascina) return;
+    if (allineando) { daRifare = true; return; }      // si rifa' appena finito quello in corso
+    allineando = true;
+    const id = S.idServer;
+    try {
+      const remota = await leggiRemota(id);
+      if (S.idServer !== id || !remota.diversa) return;
+      if (!sporca()) {
+        caricaRemota(remota);
+        $('statoSalva').textContent = 'Aggiornata con il salvataggio del ' + quandoIt(remota.g.aggiornato) + ' (altro dispositivo)';
+      } else {
+        mostraAvvisoAltroDisp(remota, false);
+      }
+    } catch (e) {
+      // Degustazione eliminata o archivio irraggiungibile: si resta sulla copia del dispositivo.
+    } finally {
+      allineando = false;
+      if (daRifare) { daRifare = false; allineaConArchivio(); }
     }
   }
 
@@ -1682,6 +1763,14 @@
     $('bottVino').oninput = () => impostaBottiglie(num($('bottVino').value));
     $('bottOmaggio').oninput = () => impostaOmaggio(num($('bottOmaggio').value));
     $('btnSalva').onclick = () => salva(false);
+    $('btnSalvaComunque').onclick = () => doppioTocco($('btnSalvaComunque'), 'Tocca ancora: sovrascrivi', () => salva(false, true));
+    $('btnCaricaArchivio').onclick = () => {
+      const b = $('btnCaricaArchivio');
+      const esegui = () => { if (altraVersione) caricaRemota(altraVersione); mostraStatoSalva(); };
+      if (sporca()) doppioTocco(b, 'Perdi le tue modifiche?', esegui); else esegui();
+    };
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') allineaConArchivio(); });
+    window.addEventListener('focus', () => allineaConArchivio());
     $('btnSalvaCopia').onclick = () => salva(true);
     $('btnArchivio').onclick = () => {
       const a = $('archivio');
@@ -1891,6 +1980,7 @@
   applicaAcquisiti();
   caricaElenco();
   caricaEventi();
+  allineaConArchivio();
 </script>
 </body>
 </html>
