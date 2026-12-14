@@ -123,8 +123,9 @@
       background: #f0f4ff; color: #2a5298; border: 1px solid #c0cce8; margin-left: 4px;
     }
     .btn-mini:hover { background: #dce6ff; }
-    .btn-mini.pericolo { background: #fff0f0; color: #c0392b; border-color: #f5c6cb; }
-    .btn-mini.pericolo:hover { background: #ffe0e0; }
+    /* Elimina in rosso pieno come dashboard e prenotazioni, 14/12/2026 */
+    .btn-mini.pericolo { background: linear-gradient(145deg, #c0392b 0%, #922b21 100%); color: #fff; border: 2px solid #7b241c; border-width: 1px; }
+    .btn-mini.pericolo:hover { background: linear-gradient(145deg, #d64535 0%, #a93226 100%); }
 
     /* Tendina dei fornitori: elenco chiuso con filtro mentre si scrive. Il
        campo libero disperdeva — "Gemma", "gemma" e "Gemma Srl" facevano tre

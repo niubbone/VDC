@@ -107,7 +107,9 @@
     .btn-primario:hover { transform: translateY(-1px); box-shadow: 0 6px 18px rgba(42,82,152,0.45); }
     .btn-secondario { background: #f0f4ff; color: #2a5298; border: 2px solid #c0cce8; }
     .btn-secondario:hover { background: #dce6ff; }
-    .btn-pericolo { background: #fff0f0; color: #c0392b; border: 2px solid #f5c6cb; }
+    /* Elimina in rosso pieno come dashboard e prenotazioni, 14/12/2026 */
+    .btn-pericolo { background: linear-gradient(145deg, #c0392b 0%, #922b21 100%); color: #fff; border: 2px solid #7b241c; }
+    .btn-pericolo:hover { background: linear-gradient(145deg, #d64535 0%, #a93226 100%); }
     .btn-mini {
       padding: 6px 10px; border-radius: 6px; cursor: pointer;
       background: #fff0f0; color: #c0392b; border: 1px solid #f5c6cb;

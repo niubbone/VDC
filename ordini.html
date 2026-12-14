@@ -98,13 +98,16 @@
     .btn-verde { background: linear-gradient(135deg, #2e8b57 0%, #228b22 100%); color: #fff; box-shadow: 0 4px 12px rgba(34,139,34,0.3); }
     .btn-secondario { background: #f0f4ff; color: #2a5298; border: 2px solid #c0cce8; }
     .btn-secondario:hover { background: #dce6ff; }
-    .btn-pericolo { background: #fff0f0; color: #c0392b; border: 2px solid #f5c6cb; }
+    /* Elimina in rosso pieno come dashboard e prenotazioni, 14/12/2026 */
+    .btn-pericolo { background: linear-gradient(145deg, #c0392b 0%, #922b21 100%); color: #fff; border: 2px solid #7b241c; }
+    .btn-pericolo:hover { background: linear-gradient(145deg, #d64535 0%, #a93226 100%); }
     .btn-piccolo { padding: 6px 12px; font-size: 0.75em; }
     .btn:disabled { opacity: 0.5; cursor: default; transform: none; }
     .btn-mini {
       padding: 6px 10px; border-radius: 6px; cursor: pointer;
       background: #fff0f0; color: #c0392b; border: 1px solid #f5c6cb;
     }
+    .btn-mini[data-arch="elimina"] { background: linear-gradient(145deg, #c0392b 0%, #922b21 100%); color: #fff; border: 2px solid #7b241c; border-width: 1px; }
 
     .scelta-fornitore { display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; }
     .scelta-fornitore > div { flex: 1; min-width: 200px; }
